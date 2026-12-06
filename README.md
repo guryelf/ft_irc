@@ -140,6 +140,7 @@ tests/integration/           socket-level tests (make integration)
 
 - **Password check.** `PASS`, `NICK` and `USER` may come in any order, but the password is checked as soon as `NICK` and `USER` are both in. A missing or wrong password gets 464 and an immediate disconnect.
 - **Case-insensitive names.** Nick and channel names use rfc1459 case mapping: `Alice` equals `alice`, and `[a]` equals `{a}`.
+- **File descriptor limit.** If `accept()` fails (most likely no file descriptor is left), the listening socket is left out of `poll()` until a connection closes, or for one second, instead of waking `poll()` again and again. Waiting clients are accepted as soon as a descriptor is free.
 - **Flood control.** Each client may send a burst of 40 lines, then 10 lines per second. While a client is over its limit, the server stops reading from its socket, so TCP slows the client down. Other clients are not affected.
 - **Invites.** Only channel operators can invite, in every channel. An invite lets its target past `+i` once. `+k` and `+l` still apply to invited clients.
 - **Operators.** When the last operator leaves a channel, no one is promoted, as in standard IRC. An empty channel is deleted.

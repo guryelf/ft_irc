@@ -27,6 +27,10 @@ const ClientId LOG_OUTPUT = static_cast<ClientId>(-1);
 // Poll timeout while draining at shutdown: short, so the flush deadline is kept.
 const int DRAIN_POLL_TIMEOUT_MS = 100;
 
+// How long the listener waits after a failed accept() (no fd left), unless a
+// connection closes first.
+const std::time_t ACCEPT_RETRY_SECONDS = 1;
+
 // Readable form of a peer address. "::ffff:1.2.3.4" (IPv4 through a
 // dual-stack socket) becomes "1.2.3.4". A leading ':' gets a '0' in front:
 // a host such as "::1" would otherwise read as a trailing parameter in replies.
@@ -153,7 +157,7 @@ Reactor::Connection::Connection(int socketFd, const std::string& peerHost)
 // ---------------------------------------------------------------- lifetime
 
 Reactor::Reactor(Core& core, const std::string& port)
-	: core_(core), listenFd_(-1), nextId_(1)
+	: core_(core), listenFd_(-1), nextId_(1), acceptRetryAt_(0)
 {
 	std::string ipv6Error;
 	listenFd_ = openListeningSocket(AF_INET6, port, ipv6Error);
@@ -268,12 +272,13 @@ void Reactor::run(volatile std::sig_atomic_t& stop)
 
 // POLLIN only while the core wants input (not throttled, not closing).
 // POLLOUT only while output is queued: asking for it otherwise would wake
-// poll() at once on every iteration.
+// poll() at once on every iteration. The listener is left out for a moment
+// after a failed accept(), for the same reason.
 void Reactor::buildPollSet(std::vector<struct pollfd>& fds, std::vector<ClientId>& ids) const
 {
 	fds.clear();
 	ids.clear();
-	if (listenFd_ >= 0)
+	if (listenFd_ >= 0 && std::time(NULL) >= acceptRetryAt_)
 		addPollEntry(fds, ids, listenFd_, POLLIN, LISTENER);
 	if (logPending())
 		addPollEntry(fds, ids, LOG_FD, POLLOUT, LOG_OUTPUT);
@@ -300,7 +305,16 @@ void Reactor::acceptClient(std::time_t now)
 	const int fd = accept(listenFd_, reinterpret_cast<struct sockaddr*>(&address), &length);
 
 	if (fd < 0)
+	{
+		// Most likely out of file descriptors. On Linux the connection stays
+		// queued and the listener stays readable, so polling it again at once
+		// would spin. It waits until a connection closes, or for a second.
+		if (acceptRetryAt_ == 0)
+			logWarn("accept() failed (out of file descriptors?): new connections wait");
+		acceptRetryAt_ = now + ACCEPT_RETRY_SECONDS;
 		return;
+	}
+	acceptRetryAt_ = 0;
 	if (connections_.size() >= limits::MAX_CLIENTS)
 	{
 		close(fd);
@@ -489,6 +503,8 @@ void Reactor::reap(std::time_t now)
 				}
 				close(conn.fd);
 				connections_.erase(current);
+				// A file descriptor is free again: waiting clients can be accepted.
+				acceptRetryAt_ = 0;
 				if (tellCore)
 				{
 					// The QUIT sent to peers can overflow a peer's sendq and mark

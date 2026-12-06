@@ -13,6 +13,7 @@ slow builds such as valgrind (e.g. IRC_TEST_TIME_SCALE=5).
 import os
 import pty
 import re
+import resource
 import select
 import signal
 import socket
@@ -53,6 +54,20 @@ def proc_fd_count(pid):
     return sum(1 for line in listing.splitlines() if line.startswith("f") and line[1:].isdigit())
 
 
+def proc_cpu_seconds(pid):
+    stat_path = "/proc/%d/stat" % pid
+    if os.path.exists(stat_path):
+        with open(stat_path) as stat:
+            fields = stat.read().rsplit(")", 1)[1].split()
+        return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+    # ps prints [[hh:]mm:]ss.cc
+    text = subprocess.check_output(["ps", "-o", "time=", "-p", str(pid)]).decode().strip()
+    seconds = 0.0
+    for part in text.replace(",", ".").split(":"):
+        seconds = seconds * 60 + float(part)
+    return seconds
+
+
 def check(name, ok, detail=""):
     results.append(ok)
     print(("  PASS " if ok else "  FAIL ") + name + ("" if ok else "\n         " + repr(detail)[:600]))
@@ -72,16 +87,20 @@ class Server:
     The log (stderr) is read continuously unless read_log is False; stderr
     can also be redirected elsewhere (for example to a pseudo-terminal)."""
 
-    def __init__(self, read_log=True, stderr=subprocess.PIPE):
+    def __init__(self, read_log=True, stderr=subprocess.PIPE, fd_limit=None):
         self.read_log = read_log
         self.stderr = stderr
+        self.fd_limit = fd_limit
         self.log_lines = []
         self.reader = None
 
     def __enter__(self):
         self.port = free_port()
+        limit = None
+        if self.fd_limit is not None:
+            limit = lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (self.fd_limit, self.fd_limit))
         self.process = subprocess.Popen([SERVER, str(self.port), PASSWORD],
-                                        stderr=self.stderr, text=True)
+                                        stderr=self.stderr, text=True, preexec_fn=limit)
         if self.read_log and self.stderr == subprocess.PIPE:
             self.start_log_reader()
         deadline = time.time() + scaled(5)
@@ -453,6 +472,25 @@ def test_client_limit():
             c.close()
         srv.stop()
         check("refusal logged", "server full" in srv.log)
+
+
+def test_fd_exhaustion_does_not_spin():
+    """Out of file descriptors, the server waits instead of retrying accept() in a loop."""
+    with Server(fd_limit=32) as srv:
+        conns = [socket.create_connection(("127.0.0.1", srv.port), timeout=scaled(5)) for _ in range(40)]
+        time.sleep(scaled(0.5))
+        before = proc_cpu_seconds(srv.process.pid)
+        time.sleep(2)
+        used = proc_cpu_seconds(srv.process.pid) - before
+        check("no busy loop while out of fds (%.2f s of CPU in 2 s)" % used, used < 0.5, used)
+        for c in conns:
+            c.close()
+        time.sleep(scaled(1.5))
+        late = Client(srv.port, "late")
+        late.send("PING :fds-back\r\n")
+        check("new clients are accepted once fds are free", late.wait_for("PONG") is not None)
+        srv.stop()
+        check("failed accept() logged", "accept() failed" in srv.log)
 
 
 def test_memory_bounded_without_newlines():

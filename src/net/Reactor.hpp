@@ -64,6 +64,7 @@ private:
 	Core& core_;
 	int listenFd_;
 	ClientId nextId_;
+	std::time_t acceptRetryAt_;		// after a failed accept(): listener left out of poll() until then
 	ConnectionMap connections_;
 	std::vector<Effect> effects_;	// reused buffer for Core::takeEffects
 };
