@@ -1,4 +1,4 @@
-*This project has been created as part of the 42 curriculum by fguryel.*
+*This project has been created as part of the 42 curriculum by fguryel, amert, aerenler.*
 
 # ft_irc
 
