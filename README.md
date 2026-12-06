@@ -141,7 +141,7 @@ tests/integration/           socket-level tests (make integration)
 - **Password check.** `PASS`, `NICK` and `USER` may come in any order, but the password is checked as soon as `NICK` and `USER` are both in. A missing or wrong password gets 464 and an immediate disconnect.
 - **Case-insensitive names.** Nick and channel names use rfc1459 case mapping: `Alice` equals `alice`, and `[a]` equals `{a}`.
 - **Flood control.** Each client may send a burst of 40 lines, then 10 lines per second. While a client is over its limit, the server stops reading from its socket, so TCP slows the client down. Other clients are not affected.
-- **Invites.** An invite lets its target past `+i` once. `+k` and `+l` still apply to invited clients.
+- **Invites.** Only channel operators can invite, in every channel. An invite lets its target past `+i` once. `+k` and `+l` still apply to invited clients.
 - **Operators.** When the last operator leaves a channel, no one is promoted, as in standard IRC. An empty channel is deleted.
 - **NOTICE** never triggers an error reply, as RFC 2812 requires.
 - **Timeouts.** A client that has not finished registering after 120 seconds is disconnected. A registered client that is silent for 180 seconds receives a PING, and is disconnected if nothing arrives within 120 more seconds.

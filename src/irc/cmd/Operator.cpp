@@ -114,8 +114,8 @@ void Core::cmdKick(Client& client, const Message& msg)
 
 // ---------------------------------------------------------------- INVITE
 
-// Any member may invite to a normal channel; only operators to a +i channel.
-// The invite lets the target past +i once (JOIN consumes it).
+// Only channel operators may invite, as the subject lists INVITE among the
+// operator commands. The invite lets the target past +i once (JOIN consumes it).
 void Core::cmdInvite(Client& client, const Message& msg)
 {
 	const Client* target = findClientByNick(msg.params[0]);
@@ -123,8 +123,7 @@ void Core::cmdInvite(Client& client, const Message& msg)
 		throw IrcError(ERR_NOSUCHNICK, asParam(msg.params[0]), "No such nick/channel");
 	Channel& channel = requireChannel(msg.params[1]);
 	requireMember(channel, client);
-	if (channel.inviteOnly)
-		requireOperator(channel, client);
+	requireOperator(channel, client);
 	if (channel.isMember(target->id))
 		throw IrcError(ERR_USERONCHANNEL, target->nick + " " + channel.name, "is already on channel");
 

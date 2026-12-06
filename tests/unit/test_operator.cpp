@@ -123,12 +123,13 @@ TEST(inviteErrors)
 	CHECK_EQ(h.joinedTo(3), ":ircserv 442 carol #room :You're not on that channel");
 }
 
-TEST(onlyOperatorsInviteToInviteOnlyChannel)
+TEST(onlyOperatorsInvite)
 {
 	Room h;
 	h.send(2, "INVITE carol #room\r\n");
 	h.flush();
-	CHECK_EQ(h.joinedTo(2), ":ircserv 341 bob carol #room");
+	CHECK_EQ(h.joinedTo(2), ":ircserv 482 bob #room :You're not channel operator");
+	CHECK_EQ(h.joinedTo(3), "");
 
 	h.send(1, "MODE #room +i\r\n");
 	h.flush();
