@@ -1,6 +1,7 @@
 #include "Log.hpp"
 
 #include <ctime>
+#include <exception>
 #include <iostream>
 #include <sstream>
 
@@ -36,12 +37,18 @@ void queueDropNotice()
 {
 	if (g_dropped == 0)
 		return;
-	std::ostringstream notice;
-	notice << timestamp() << " [WARN] " << g_dropped << " log lines dropped: stderr was not keeping up\n";
-	if (!fits(notice.str().size()))
-		return;
-	g_queue += notice.str();
-	g_dropped = 0;
+	try
+	{
+		std::ostringstream notice;
+		notice << timestamp() << " [WARN] " << g_dropped << " log lines dropped: stderr was not keeping up\n";
+		if (!fits(notice.str().size()))
+			return;
+		g_queue += notice.str();
+		g_dropped = 0;
+	}
+	catch (const std::exception&)
+	{
+	}
 }
 
 void enqueue(const char* level, const std::string& message)
@@ -50,13 +57,21 @@ void enqueue(const char* level, const std::string& message)
 		return;
 	// The notice goes where the loss happened: before the next line kept.
 	queueDropNotice();
-	const std::string line = timestamp() + " [" + level + "] " + message + "\n";
-	if (g_dropped > 0 || !fits(line.size()))
+	// Logging never throws: out of memory, the line is counted as dropped.
+	try
+	{
+		const std::string line = timestamp() + " [" + level + "] " + message + "\n";
+		if (g_dropped > 0 || !fits(line.size()))
+		{
+			++g_dropped;
+			return;
+		}
+		g_queue += line;
+	}
+	catch (const std::exception&)
 	{
 		++g_dropped;
-		return;
 	}
-	g_queue += line;
 }
 
 }

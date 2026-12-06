@@ -132,6 +132,11 @@ void Core::onShutdown()
 	channels_.clear();
 }
 
+bool Core::hasClient(ClientId id) const
+{
+	return clients_.find(id) != clients_.end();
+}
+
 bool Core::wantsInput(ClientId id) const
 {
 	const ClientMap::const_iterator it = clients_.find(id);

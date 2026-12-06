@@ -110,6 +110,19 @@ void serviceLog(short revents)
 		logWriteSome();
 }
 
+// Reports an exception the event loop caught. Reporting must not throw in
+// turn: building the message needs memory, which may be what ran out.
+void logCaught(const char* where, const std::exception& e)
+{
+	try
+	{
+		logError(std::string(where) + ": " + e.what());
+	}
+	catch (const std::exception&)
+	{
+	}
+}
+
 void addPollEntry(std::vector<struct pollfd>& fds, std::vector<ClientId>& ids,
 	int fd, short events, ClientId id)
 {
@@ -171,28 +184,46 @@ void Reactor::run(volatile std::sig_atomic_t& stop)
 	bool stoppedLogged = false;
 	std::time_t drainDeadline = 0;
 
+	// Room for the listener, the log and every client (acceptClient keeps
+	// connections_ at MAX_CLIENTS at most): building the poll set never allocates.
+	fds.reserve(limits::MAX_CLIENTS + 2);
+	ids.reserve(limits::MAX_CLIENTS + 2);
+	// Running out of memory (std::bad_alloc) anywhere in an iteration is
+	// caught and logged, and the server keeps serving. Only a failed poll()
+	// ends the loop.
 	for (;;)
 	{
-		if (stop && !draining)
+		try
 		{
-			draining = true;
-			drainDeadline = std::time(NULL) + limits::SHUTDOWN_FLUSH_SECONDS;
-			beginShutdown();
-		}
-		if (draining)
-		{
-			if (connections_.empty() && !stoppedLogged)
+			if (stop && !draining)
 			{
-				logInfo("server stopped");
-				stoppedLogged = true;
+				draining = true;
+				drainDeadline = std::time(NULL) + limits::SHUTDOWN_FLUSH_SECONDS;
+				beginShutdown();
 			}
-			// Done once every client is gone and the log is written out, or
-			// when the flush time is up (whatever is still queued is lost).
-			if ((connections_.empty() && !logPending()) || std::time(NULL) >= drainDeadline)
-				return;
+			if (draining)
+			{
+				if (connections_.empty() && !stoppedLogged)
+				{
+					stoppedLogged = true;
+					logInfo("server stopped");
+				}
+				// Done once every client is gone and the log is written out, or
+				// when the flush time is up (whatever is still queued is lost).
+				if ((connections_.empty() && !logPending()) || std::time(NULL) >= drainDeadline)
+					return;
+			}
+			buildPollSet(fds, ids);
+		}
+		catch (const std::exception& e)
+		{
+			// The set may be half built, or still the last iteration's with fds
+			// closed since: poll nothing this time, and rebuild on the next.
+			fds.clear();
+			ids.clear();
+			logCaught("event loop", e);
 		}
 
-		buildPollSet(fds, ids);
 		// The program's only poll() call: accept, read and write (sockets and
 		// the log on stderr) all wait here.
 		const int ready = poll(fds.empty() ? NULL : &fds[0], fds.size(),
@@ -229,7 +260,7 @@ void Reactor::run(volatile std::sig_atomic_t& stop)
 		catch (const std::exception& e)
 		{
 			// Not tied to one client (handleEvents catches those): log and keep serving.
-			logError(std::string("event loop: ") + e.what());
+			logCaught("event loop", e);
 		}
 		reap(now);
 	}
@@ -283,9 +314,22 @@ void Reactor::acceptClient(std::time_t now)
 		return;
 	}
 	const ClientId id = nextId_++;
-	const std::string host = hostFromAddress(address);
-	connections_.insert(std::make_pair(id, Connection(fd, host)));
-	core_.onConnect(id, host, now);
+	std::string host;
+	try
+	{
+		host = hostFromAddress(address);
+		connections_.insert(std::make_pair(id, Connection(fd, host)));
+		core_.onConnect(id, host, now);
+	}
+	catch (const std::exception& e)
+	{
+		// Out of memory: undo it all, so the shell and the core agree that
+		// this client never existed, and no fd is left open.
+		connections_.erase(id);
+		close(fd);
+		logCaught("accept", e);
+		return;
+	}
 	applyEffects(now);
 	logInfo("client " + toString(id) + " connected from " + host);
 }
@@ -364,23 +408,33 @@ void Reactor::applyEffects(std::time_t now)
 		Connection& conn = it->second;
 		if (conn.dead)
 			continue;
-		if (effect.kind == Effect::SEND)
+		// Every effect is applied, even after one fails: a CLOSE that is
+		// skipped would leave a connection the core has already forgotten.
+		try
 		{
-			if (conn.closing)
-				continue;
-			if (conn.sendq.size() + effect.data.size() > limits::SENDQ_MAX)
+			if (effect.kind == Effect::SEND)
 			{
-				markDead(conn, "SendQ exceeded");
-				continue;
+				if (conn.closing)
+					continue;
+				if (conn.sendq.size() + effect.data.size() > limits::SENDQ_MAX)
+				{
+					markDead(conn, "SendQ exceeded");
+					continue;
+				}
+				conn.sendq += effect.data;
 			}
-			conn.sendq += effect.data;
+			else if (!conn.closing)
+			{
+				conn.coreKnows = false;
+				conn.closing = true;
+				conn.closeDeadline = now + limits::CLOSE_FLUSH_SECONDS;
+				conn.closeReason = effect.data;
+			}
 		}
-		else if (!conn.closing)
+		catch (const std::exception&)
 		{
-			conn.coreKnows = false;
-			conn.closing = true;
-			conn.closeDeadline = now + limits::CLOSE_FLUSH_SECONDS;
-			conn.closeReason = effect.data;
+			// Out of memory: this client would miss part of its output, so it is dropped.
+			markDead(conn, "Internal error");
 		}
 	}
 	effects_.clear();
@@ -397,6 +451,10 @@ void Reactor::markDead(Connection& conn, const char* reason)
 // Closes dead connections, and closing ones that flushed their output or ran
 // out of time. Running only here, after all events of the iteration, means no
 // fd is closed while this iteration's poll set still refers to it.
+//
+// Never throws. The core is told before the connection goes away: if that
+// fails (out of memory), the connection stays and the next reap() tries
+// again, so the core can never keep a client the shell has closed.
 void Reactor::reap(std::time_t now)
 {
 	bool closedOne = true;
@@ -407,26 +465,42 @@ void Reactor::reap(std::time_t now)
 		ConnectionMap::iterator it = connections_.begin();
 		while (it != connections_.end())
 		{
-			const Connection& conn = it->second;
+			const ConnectionMap::iterator current = it++;
+			Connection& conn = current->second;
+			// The core dropped this client, but its CLOSE never arrived (out of
+			// memory while queueing it): close the connection here instead.
+			if (conn.coreKnows && !conn.dead && !core_.hasClient(current->first))
+			{
+				conn.coreKnows = false;
+				markDead(conn, "Internal error");
+			}
 			const bool flushed = conn.closing && (conn.sendq.empty() || now >= conn.closeDeadline);
 			if (!conn.dead && !flushed)
-			{
-				++it;
 				continue;
-			}
-			const ClientId id = it->first;
-			const bool tellCore = conn.coreKnows;
-			const std::string reason = conn.dead ? conn.deadReason : conn.closeReason;
-			close(conn.fd);
-			connections_.erase(it++);
-			logInfo("client " + toString(id) + " disconnected: " + reason);
-			if (tellCore)
+			try
 			{
-				// The QUIT sent to peers can overflow a peer's sendq and mark
-				// it dead, possibly behind this iterator: scan again.
-				core_.onClose(id, reason);
-				applyEffects(now);
-				closedOne = true;
+				const ClientId id = current->first;
+				const bool tellCore = conn.coreKnows;
+				const std::string reason = conn.dead ? conn.deadReason : conn.closeReason;
+				if (tellCore)
+				{
+					core_.onClose(id, reason);
+					conn.coreKnows = false;
+				}
+				close(conn.fd);
+				connections_.erase(current);
+				if (tellCore)
+				{
+					// The QUIT sent to peers can overflow a peer's sendq and mark
+					// it dead, possibly behind this iterator: scan again.
+					applyEffects(now);
+					closedOne = true;
+				}
+				logInfo("client " + toString(id) + " disconnected: " + reason);
+			}
+			catch (const std::exception& e)
+			{
+				logCaught("close", e);
 			}
 		}
 	}

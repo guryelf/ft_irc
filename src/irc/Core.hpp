@@ -37,6 +37,8 @@ public:
 
 	// False while the client is throttled or gone: the shell stops reading it.
 	bool wantsInput(ClientId id) const;
+	// True while the client exists: connected and not yet closed by the core.
+	bool hasClient(ClientId id) const;
 	// Moves every pending Effect into out, in the order they were produced.
 	void takeEffects(std::vector<Effect>& out);
 
