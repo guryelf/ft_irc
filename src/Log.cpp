@@ -12,9 +12,9 @@
 namespace
 {
 
-std::string g_queue;			// formatted lines waiting for stderr
-unsigned long g_dropped = 0;	// lines lost because the queue was full
-bool g_disabled = false;		// stderr is missing or broken
+std::string g_queue;
+unsigned long g_dropped = 0;
+bool g_disabled = false;
 
 std::string timestamp()
 {
@@ -32,7 +32,6 @@ bool fits(std::string::size_type size)
 	return g_queue.size() + size <= limits::LOG_QUEUE_MAX;
 }
 
-// Queues the "N lines dropped" notice, if lines were lost and it fits.
 void queueDropNotice()
 {
 	if (g_dropped == 0)
@@ -55,9 +54,7 @@ void enqueue(const char* level, const std::string& message)
 {
 	if (g_disabled)
 		return;
-	// The notice goes where the loss happened: before the next line kept.
 	queueDropNotice();
-	// Logging never throws: out of memory, the line is counted as dropped.
 	try
 	{
 		const std::string line = timestamp() + " [" + level + "] " + message + "\n";
@@ -104,9 +101,6 @@ bool logPending()
 	return !g_disabled && !g_queue.empty();
 }
 
-// One small write per POLLOUT: poll() said stderr can take data, and a
-// chunk of LOG_CHUNK bytes fits in any writable pipe or terminal, so the
-// write completes without waiting.
 void logWriteSome()
 {
 	if (!logPending())
@@ -114,9 +108,6 @@ void logWriteSome()
 	const std::string::size_type size = (g_queue.size() < limits::LOG_CHUNK) ? g_queue.size() : limits::LOG_CHUNK;
 	std::cerr.write(g_queue.data(), static_cast<std::streamsize>(size));
 	std::cerr.flush();
-	// A failed write cannot tell how much went out: the chunk is dropped
-	// rather than written twice. A broken stderr also shows up in poll() as
-	// POLLERR or POLLHUP, which disables logging.
 	std::cerr.clear();
 	g_queue.erase(0, size);
 	if (g_queue.empty())

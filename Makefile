@@ -8,7 +8,6 @@ LDFLAGS		:=
 
 OBJ_DIR		:= obj
 
-# IRC core: pure protocol logic, no system calls. Shared by the server and the unit tests.
 IRC_SRCS	:= src/irc/Channel.cpp \
 			   src/irc/Client.cpp \
 			   src/irc/Core.cpp \
@@ -20,7 +19,6 @@ IRC_SRCS	:= src/irc/Channel.cpp \
 			   src/irc/cmd/Operator.cpp \
 			   src/irc/cmd/Registration.cpp
 
-# Network shell: sockets and the single poll() loop.
 NET_SRCS	:= src/net/Reactor.cpp
 
 SRCS		:= src/main.cpp \
@@ -70,13 +68,10 @@ test: $(TEST_NAME)
 integration: $(NAME)
 	python3 tests/integration/irc_test.py ./$(NAME)
 
-# Same server built with AddressSanitizer and UBSan, in its own object directory.
 asan:
 	$(MAKE) NAME=ircserv_asan OBJ_DIR=obj_asan \
 		CXXFLAGS="$(CXXFLAGS) $(SANITIZE)" LDFLAGS="-fsanitize=address,undefined" all
 
-# Random-input testing of the IRC core, with sanitizers. Usage of the
-# binary: ./core_fuzz [iterations] [seed]
 fuzz:
 	$(MAKE) OBJ_DIR=obj_asan \
 		CXXFLAGS="$(CXXFLAGS) $(SANITIZE)" LDFLAGS="-fsanitize=address,undefined" $(FUZZ_NAME)

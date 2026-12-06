@@ -1,13 +1,9 @@
-// Protocol edge cases: behaviours where the right answer is a design
-// decision, pinned down so they cannot change silently.
-
 #include "Check.hpp"
 #include "Harness.hpp"
 
 namespace
 {
 
-// alice (1) operates #room with bob (2) in it; carol (3) is outside.
 struct EdgeRoom : Harness
 {
 	EdgeRoom()

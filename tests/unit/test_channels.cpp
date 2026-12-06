@@ -3,8 +3,6 @@
 #include "Limits.hpp"
 #include "irc/Text.hpp"
 
-// alice (1), bob (2) and carol (3) are registered; their masks are
-// "<nick>!<nick>@127.0.0.1" and their real name is "Real Name".
 struct Trio : Harness
 {
 	Trio()
@@ -14,8 +12,6 @@ struct Trio : Harness
 		registerClient(3, "carol");
 	}
 };
-
-// ---------------------------------------------------------------- JOIN
 
 TEST(joinCreatesChannelWithCreatorAsOperator)
 {
@@ -87,7 +83,6 @@ TEST(joinZeroLeavesEveryChannel)
 	h.flush();
 	CHECK_EQ(h.joinedTo(1), ":alice!alice@127.0.0.1 PART #a\n:alice!alice@127.0.0.1 PART #b");
 	CHECK_EQ(h.joinedTo(2), ":alice!alice@127.0.0.1 PART #a");
-	// #b was deleted when it emptied: carol re-creates it and becomes operator.
 	h.send(3, "JOIN #b\r\n");
 	h.flush();
 	CHECK(h.joinedTo(3).find(":ircserv 353 carol = #b :@carol") != std::string::npos);
@@ -111,8 +106,6 @@ TEST(joinRequiresRegistration)
 	h.flush();
 	CHECK_EQ(h.joinedTo(1), ":ircserv 451 * :You have not registered");
 }
-
-// ---------------------------------------------------------------- PART
 
 TEST(partIsAnnouncedAndEmptyChannelIsDeleted)
 {
@@ -143,8 +136,6 @@ TEST(partErrors)
 		":ircserv 403 carol #nope :No such channel\n"
 		":ircserv 442 carol #room :You're not on that channel");
 }
-
-// ---------------------------------------------------------------- PRIVMSG / NOTICE
 
 TEST(channelMessageReachesOtherMembersOnly)
 {
@@ -215,8 +206,6 @@ TEST(ctcpAndDccPassThroughUnchanged)
 	CHECK_EQ(h.joinedTo(2), ":alice!alice@127.0.0.1 PRIVMSG bob :" + dcc);
 }
 
-// ---------------------------------------------------------------- TOPIC
-
 TEST(topicQuerySetAndClear)
 {
 	Trio h;
@@ -263,8 +252,6 @@ TEST(topicErrorsAndLength)
 	CHECK_EQ(h.joinedTo(1), ":alice!alice@127.0.0.1 TOPIC #room :" + std::string(limits::TOPICLEN, 't'));
 }
 
-// ---------------------------------------------------------------- shared peers
-
 TEST(quitIsSentOnceToEachPeer)
 {
 	Trio h;
@@ -275,7 +262,6 @@ TEST(quitIsSentOnceToEachPeer)
 	h.flush();
 	CHECK_EQ(h.joinedTo(2), ":alice!alice@127.0.0.1 QUIT :Quit: bye");
 	CHECK_EQ(h.sentTo(3).size(), 0u);
-	// #solo emptied and is gone: carol re-creates it as operator.
 	h.send(3, "JOIN #solo\r\n");
 	h.flush();
 	CHECK(h.joinedTo(3).find("= #solo :@carol") != std::string::npos);
@@ -307,8 +293,6 @@ TEST(disconnectedClientLeavesChannels)
 	h.flush();
 	CHECK_EQ(h.sentTo(2).at(0), ":ircserv 353 bob = #room :bob");
 }
-
-// ---------------------------------------------------------------- NAMES / WHO
 
 TEST(namesCommand)
 {

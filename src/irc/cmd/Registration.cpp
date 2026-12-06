@@ -1,6 +1,3 @@
-// Connection registration (PASS, NICK, USER, CAP) and connection upkeep
-// (PING, PONG, QUIT).
-
 #include "irc/Core.hpp"
 
 #include "Limits.hpp"
@@ -9,8 +6,6 @@
 namespace
 {
 
-// The user name ends up in "nick!user@host" masks. '!' and '@' would make
-// those masks ambiguous, so they are replaced; the length is capped.
 std::string sanitizeUser(const std::string& user)
 {
 	std::string clean = user.substr(0, limits::USERLEN);
@@ -25,9 +20,6 @@ std::string sanitizeUser(const std::string& user)
 
 }
 
-// Only enough of IRCv3 capability negotiation for clients that start with
-// "CAP LS 302" (irssi, WeeChat, HexChat): no capability is offered, and
-// registration waits until the client sends CAP END.
 void Core::cmdCap(Client& client, const Message& msg)
 {
 	const std::string subcommand = asciiUpper(msg.params[0]);
@@ -78,8 +70,6 @@ void Core::cmdNick(Client& client, const Message& msg)
 		throw IrcError(ERR_ERRONEUSNICKNAME, asParam(nick), "Erroneous nickname");
 	if (nick == client.nick)
 		return;
-	// Folded lookup: "Alice" and "alice", or "[a]" and "{a}", are the same nick.
-	// A client may still change the case of its own nick.
 	const NickMap::const_iterator owner = nicks_.find(ircLower(nick));
 	if (owner != nicks_.end() && owner->second != client.id)
 		throw IrcError(ERR_NICKNAMEINUSE, nick, "Nickname is already in use");
@@ -90,7 +80,6 @@ void Core::cmdNick(Client& client, const Message& msg)
 		tryCompleteRegistration(client);
 		return;
 	}
-	// Everyone who can see this client learns the new nick once, itself included.
 	const std::string line = ":" + client.mask() + " NICK :" + nick;
 	std::set<ClientId> audience = peersOf(client);
 	audience.insert(client.id);
@@ -114,8 +103,6 @@ void Core::cmdPing(Client& client, const Message& msg)
 	sendLine(client.id, std::string(":") + limits::SERVER_NAME + " PONG " + limits::SERVER_NAME + " :" + msg.params[0]);
 }
 
-// onData already counted the PONG as activity. The command exists so that
-// it is not answered with ERR_UNKNOWNCOMMAND.
 void Core::cmdPong(Client&, const Message&)
 {
 }
@@ -127,10 +114,6 @@ void Core::cmdQuit(Client& client, const Message& msg)
 	disconnect(client.id, hasReason ? "Quit: " + msg.params[0] : "Client Quit");
 }
 
-// Registration completes once NICK and USER are both known and CAP
-// negotiation (if started) has ended. The password is checked at that point:
-// PASS may come in any position as long as it comes before that.
-// On failure the client is disconnected: callers must not touch it afterwards.
 void Core::tryCompleteRegistration(Client& client)
 {
 	if (client.registered || client.nick.empty() || client.user.empty() || client.capNegotiating)

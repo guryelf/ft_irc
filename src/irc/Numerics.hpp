@@ -1,7 +1,6 @@
 #ifndef NUMERICS_HPP
 #define NUMERICS_HPP
 
-// Numeric replies sent by the server (RFC 2812 and https://modern.ircdocs.horse/).
 enum Numeric
 {
 	RPL_WELCOME = 1,

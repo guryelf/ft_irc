@@ -1,5 +1,3 @@
-// Channel operator commands: KICK, INVITE and MODE (channel and user modes).
-
 #include "irc/Core.hpp"
 
 #include "irc/Text.hpp"
@@ -7,9 +5,6 @@
 namespace
 {
 
-// Collects the changes MODE really applied, to announce them in one line
-// such as "+ik-o key bob". A sign is written only when it differs from the
-// previous one.
 class ModeChanges
 {
 public:
@@ -48,14 +43,11 @@ private:
 	char sign_;
 };
 
-// A key must survive "JOIN #a,#b key1,key2": no comma, no space, and no
-// leading ':' (which would turn it into a trailing parameter).
 bool isValidKey(const std::string& key)
 {
 	return !key.empty() && key[0] != ':' && key.find_first_of(", ") == std::string::npos;
 }
 
-// A user limit is a positive decimal number of at most 9 digits.
 bool parseLimit(const std::string& text, std::size_t& limit)
 {
 	if (text.empty() || text.size() > 9)
@@ -75,8 +67,6 @@ bool parseLimit(const std::string& text, std::size_t& limit)
 
 }
 
-// ---------------------------------------------------------------- KICK
-
 void Core::cmdKick(Client& client, const Message& msg)
 {
 	const Channel& channel = requireChannel(msg.params[0]);
@@ -89,8 +79,6 @@ void Core::cmdKick(Client& client, const Message& msg)
 	const std::vector<std::string> targets = splitComma(msg.params[1]);
 	for (std::vector<std::string>::size_type i = 0; i < targets.size(); ++i)
 	{
-		// An operator who kicks themselves loses the right to continue, and
-		// may have emptied (deleted) the channel: look it up every time.
 		Channel* current = findChannel(channelKey);
 		if (current == NULL || !current->isOperator(client.id))
 			break;
@@ -101,7 +89,6 @@ void Core::cmdKick(Client& client, const Message& msg)
 				throw IrcError(ERR_NOSUCHNICK, asParam(targets[i]), "No such nick/channel");
 			if (!current->isMember(victim->id))
 				throw IrcError(ERR_USERNOTINCHANNEL, victim->nick + " " + channelName, "They aren't on that channel");
-			// The victim sees the KICK too: it is still a member when this is sent.
 			broadcast(*current, ":" + client.mask() + " KICK " + channelName + " " + victim->nick + " :" + comment);
 			leaveChannel(*victim, channelKey);
 		}
@@ -112,10 +99,6 @@ void Core::cmdKick(Client& client, const Message& msg)
 	}
 }
 
-// ---------------------------------------------------------------- INVITE
-
-// Only channel operators may invite, as the subject lists INVITE among the
-// operator commands. The invite lets the target past +i once (JOIN consumes it).
 void Core::cmdInvite(Client& client, const Message& msg)
 {
 	const Client* target = findClientByNick(msg.params[0]);
@@ -132,8 +115,6 @@ void Core::cmdInvite(Client& client, const Message& msg)
 	sendLine(target->id, ":" + client.mask() + " INVITE " + target->nick + " " + channel.name);
 }
 
-// ---------------------------------------------------------------- MODE
-
 void Core::cmdMode(Client& client, const Message& msg)
 {
 	if (looksLikeChannel(msg.params[0]))
@@ -142,13 +123,6 @@ void Core::cmdMode(Client& client, const Message& msg)
 		userMode(client, msg);
 }
 
-// "MODE #c" shows the modes (the key only to members). "MODE #c b" asks for
-// the ban list, which irssi does on every join; bans do not exist here, so
-// the list is always empty. Any change requires channel operator status.
-//
-// Modes are applied left to right; each one is checked on its own, so one
-// bad mode is reported without cancelling the others. Parameters are taken
-// in order: +k <key>, -k [key], +l <limit>, +o/-o <nick>.
 void Core::channelMode(Client& client, const Message& msg)
 {
 	Channel& channel = requireChannel(msg.params[0]);
@@ -169,7 +143,7 @@ void Core::channelMode(Client& client, const Message& msg)
 
 	ModeChanges changes;
 	bool adding = true;
-	std::vector<std::string>::size_type next = 2;	// next unused parameter
+	std::vector<std::string>::size_type next = 2;
 	for (std::string::size_type i = 0; i < modestring.size(); ++i)
 	{
 		const char mode = modestring[i];
@@ -204,14 +178,11 @@ void Core::channelMode(Client& client, const Message& msg)
 			}
 			else if (mode == 'k')
 			{
-				// "-k key" is the usual form; the key value itself is not checked.
 				if (next < msg.params.size())
 					++next;
 				if (!channel.key.empty())
 				{
 					channel.key.clear();
-					// k always takes a parameter (CHANMODES type B), so clients
-					// expect one here too.
 					changes.add(false, 'k', "*");
 				}
 			}
@@ -220,7 +191,6 @@ void Core::channelMode(Client& client, const Message& msg)
 				if (next >= msg.params.size())
 					throw IrcError(ERR_NEEDMOREPARAMS, "MODE", "Not enough parameters");
 				std::size_t limit = 0;
-				// An invalid limit ("abc", "0") is ignored, as most servers do.
 				if (parseLimit(msg.params[next++], limit) && channel.limit != limit)
 				{
 					channel.limit = limit;
@@ -263,8 +233,6 @@ void Core::channelMode(Client& client, const Message& msg)
 		broadcast(channel, ":" + client.mask() + " MODE " + channel.name + " " + changes.str());
 }
 
-// Only the client's own modes, and only +i (which irssi sets right after
-// connecting). It is stored and reported but changes nothing else.
 void Core::userMode(Client& client, const Message& msg)
 {
 	const std::string& target = msg.params[0];

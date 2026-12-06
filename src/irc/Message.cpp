@@ -6,14 +6,12 @@
 namespace
 {
 
-// RFC 2812 separates tokens with SPACE (0x20) only; repeated spaces are tolerated.
 void skipSpaces(const std::string& line, std::string::size_type& pos)
 {
 	while (pos < line.size() && line[pos] == ' ')
 		++pos;
 }
 
-// Returns the token starting at pos and moves pos to the space after it.
 std::string nextToken(const std::string& line, std::string::size_type& pos)
 {
 	const std::string::size_type end = line.find(' ', pos);

@@ -6,7 +6,6 @@
 namespace
 {
 
-// Numerics are always sent as three digits: 1 -> "001".
 std::string formatNumeric(Numeric code)
 {
 	std::string digits(3, '0');
@@ -20,7 +19,6 @@ std::string formatNumeric(Numeric code)
 	return digits;
 }
 
-// gmtime/strftime only compute: no system call, no time zone file.
 std::string formatUtc(std::time_t when)
 {
 	char text[32];
@@ -38,8 +36,6 @@ std::string closingLink(const Client& client, const std::string& reason)
 
 }
 
-// ---------------------------------------------------------------- CommandSpec
-
 Core::CommandSpec::CommandSpec()
 	: handler(NULL), minParams(0), needsRegistration(true)
 {
@@ -50,15 +46,9 @@ Core::CommandSpec::CommandSpec(Handler commandHandler, std::size_t requiredParam
 {
 }
 
-// ---------------------------------------------------------------- entry points
-
-// The command table: shared checks (parameter count, registration) are data
-// here and run once in dispatch(), not repeated in every handler.
 Core::Core(const std::string& password, std::time_t startedAt)
 	: password_(password), createdAt_(formatUtc(startedAt)), now_(startedAt)
 {
-	// NICK, PING, PRIVMSG and NOTICE take 0 so their handlers can send the
-	// specific error (431, 409, 411, 412) instead of ERR_NEEDMOREPARAMS.
 	commands_["CAP"] = CommandSpec(&Core::cmdCap, 1, false);
 	commands_["PASS"] = CommandSpec(&Core::cmdPass, 1, false);
 	commands_["NICK"] = CommandSpec(&Core::cmdNick, 0, false);
@@ -91,7 +81,6 @@ void Core::onData(ClientId id, const std::string& bytes, std::time_t now)
 	now_ = now;
 	if (client == NULL)
 		return;
-	// Any input proves the client is alive, PONG or not.
 	client->lastActivity = now;
 	client->pingPending = false;
 	client->inbuf += bytes;
@@ -105,7 +94,6 @@ void Core::onClose(ClientId id, const std::string& reason)
 
 void Core::onTick(std::time_t now)
 {
-	// Collect ids first: processing input can remove clients from the map.
 	std::vector<ClientId> throttled;
 
 	now_ = now;
@@ -121,7 +109,6 @@ void Core::onTick(std::time_t now)
 
 void Core::onShutdown()
 {
-	// Everyone is leaving at once, so no QUIT is relayed between clients.
 	for (ClientMap::const_iterator it = clients_.begin(); it != clients_.end(); ++it)
 	{
 		sendLine(it->first, closingLink(it->second, "Server shutting down"));
@@ -150,12 +137,6 @@ void Core::takeEffects(std::vector<Effect>& out)
 	out.swap(outbox_);
 }
 
-// ---------------------------------------------------------------- input pipeline
-
-// Cuts complete lines out of the client's input buffer and runs them.
-// CR and LF both end a line, so a stray CR can never smuggle a second line
-// into a message relayed to other clients. Empty lines are skipped for free;
-// every other line costs one flood token.
 void Core::processInput(ClientId id, std::time_t now)
 {
 	Client* client = findClient(id);
@@ -164,15 +145,11 @@ void Core::processInput(ClientId id, std::time_t now)
 		return;
 	refillFlood(*client, now);
 	client->throttled = false;
-	// Look the client up again on every line: a command such as QUIT removes it.
 	while ((client = findClient(id)) != NULL)
 	{
 		const std::string::size_type end = client->inbuf.find_first_of("\r\n");
 		if (end == std::string::npos)
 		{
-			// A valid line is at most MAX_LINE - 2 bytes before its line ending,
-			// so a longer unfinished line can never become valid: drop it now
-			// instead of buffering it.
 			if (client->inbuf.size() > limits::MAX_LINE - 2)
 			{
 				if (!client->discarding)
@@ -184,7 +161,6 @@ void Core::processInput(ClientId id, std::time_t now)
 		}
 		if (client->discarding)
 		{
-			// This ends the oversized line that was being dropped.
 			client->inbuf.erase(0, end + 1);
 			client->discarding = false;
 			continue;
@@ -196,7 +172,6 @@ void Core::processInput(ClientId id, std::time_t now)
 		}
 		if (client->floodTokens == 0)
 		{
-			// The line stays in inbuf; onTick resumes once tokens are back.
 			client->throttled = true;
 			return;
 		}
@@ -214,12 +189,10 @@ void Core::processInput(ClientId id, std::time_t now)
 	}
 }
 
-// Token bucket: FLOOD_RATE tokens per second, at most FLOOD_BURST stored.
 void Core::refillFlood(Client& client, std::time_t now)
 {
 	if (now <= client.floodRefilledAt)
 	{
-		// Same second, or the clock went backwards: restart counting from now.
 		client.floodRefilledAt = now;
 		return;
 	}
@@ -234,9 +207,6 @@ void Core::refillFlood(Client& client, std::time_t now)
 	client.floodTokens = (tokens > limits::FLOOD_BURST) ? limits::FLOOD_BURST : tokens;
 }
 
-// Runs the checks every command shares, then the handler. A handler reports a
-// protocol error by throwing IrcError; it is turned into a numeric reply here
-// and never travels further.
 void Core::dispatch(Client& client, const Message& msg)
 {
 	const ClientId id = client.id;
@@ -259,17 +229,12 @@ void Core::dispatch(Client& client, const Message& msg)
 	}
 	catch (const IrcError& error)
 	{
-		// The handler may have removed the client before throwing.
 		Client* stillHere = findClient(id);
 		if (stillHere != NULL)
 			replyError(*stillHere, error);
 	}
 }
 
-// Unregistered clients get REG_TIMEOUT seconds to finish PASS/NICK/USER.
-// A registered client silent for PING_IDLE seconds gets a PING, and is
-// dropped if nothing at all arrives within PING_TIMEOUT more seconds.
-// A throttled client is visibly sending, so it is left alone.
 void Core::checkLiveness(std::time_t now)
 {
 	std::vector<std::pair<ClientId, std::string> > expired;
@@ -297,12 +262,9 @@ void Core::checkLiveness(std::time_t now)
 			client.pingSentAt = now;
 		}
 	}
-	// Disconnect after the scan: it erases clients from the map being walked.
 	for (std::vector<std::pair<ClientId, std::string> >::size_type i = 0; i < expired.size(); ++i)
 		disconnect(expired[i].first, expired[i].second);
 }
-
-// ---------------------------------------------------------------- state
 
 Client* Core::findClient(ClientId id)
 {
@@ -311,7 +273,6 @@ Client* Core::findClient(ClientId id)
 	return (it == clients_.end()) ? NULL : &it->second;
 }
 
-// Keeps the nick index in step with Client::nick.
 void Core::setNick(Client& client, const std::string& nick)
 {
 	if (!client.nick.empty())
@@ -346,7 +307,6 @@ void Core::removeClient(ClientId id, const std::string& quitReason)
 		return;
 	const Client& client = found->second;
 
-	// A set, so a peer sharing several channels gets the QUIT only once.
 	const std::set<ClientId> peers = peersOf(client);
 	for (std::set<std::string>::const_iterator name = client.channels.begin(); name != client.channels.end(); ++name)
 	{
@@ -359,7 +319,6 @@ void Core::removeClient(ClientId id, const std::string& quitReason)
 	}
 	sendToAll(peers, ":" + client.mask() + " QUIT :" + quitReason);
 
-	// Pending invites name this id; ids are never reused, so this only frees memory.
 	for (ChannelMap::iterator channel = channels_.begin(); channel != channels_.end(); ++channel)
 		channel->second.uninvite(id);
 
@@ -375,7 +334,6 @@ Client* Core::findClientByNick(const std::string& nick)
 
 	if (it == nicks_.end())
 		return NULL;
-	// The index also holds nicks reserved by clients still registering.
 	Client* client = findClient(it->second);
 	return (client != NULL && client->registered) ? client : NULL;
 }
@@ -425,17 +383,13 @@ void Core::disconnect(ClientId id, const std::string& reason)
 
 	if (client == NULL)
 		return;
-	// ERROR is queued before CLOSE, so the shell flushes it before closing.
 	sendLine(id, closingLink(*client, reason));
 	removeClient(id, reason);
 	outbox_.push_back(Effect(Effect::CLOSE, id, reason));
 }
 
-// ---------------------------------------------------------------- output
-
 void Core::sendLine(ClientId id, const std::string& line)
 {
-	// RFC 2812: a message is at most 512 bytes including CRLF. Longer lines are cut.
 	const std::string::size_type maxContent = limits::MAX_LINE - 2;
 
 	if (line.size() > maxContent)
@@ -464,14 +418,12 @@ void Core::broadcastExcept(const Channel& channel, const std::string& line, Clie
 	}
 }
 
-// Sends ":<server> <code> <nick> <params>", for numerics without trailing text.
 void Core::reply(const Client& client, Numeric code, const std::string& params)
 {
 	sendLine(client.id, std::string(":") + limits::SERVER_NAME + " " + formatNumeric(code) + " "
 		+ client.displayNick() + " " + params);
 }
 
-// Sends ":<server> <code> <nick> [<params>] :<text>".
 void Core::reply(const Client& client, Numeric code, const std::string& params, const std::string& text)
 {
 	std::string line = std::string(":") + limits::SERVER_NAME + " " + formatNumeric(code) + " " + client.displayNick();
@@ -493,8 +445,6 @@ void Core::sendTopic(const Client& client, const Channel& channel)
 		+ toString(static_cast<unsigned long>(channel.topicSetAt)));
 }
 
-// "@" marks operators. Names are spread over as many 353 lines as needed so
-// that none exceeds the 512-byte message limit.
 void Core::sendNames(const Client& client, const Channel& channel)
 {
 	const std::string head = std::string(":") + limits::SERVER_NAME + " " + formatNumeric(RPL_NAMREPLY) + " "

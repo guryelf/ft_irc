@@ -1,6 +1,3 @@
-// PRIVMSG and NOTICE. CTCP and DCC requests are ordinary PRIVMSG text, so
-// they pass through unchanged (this is what makes DCC file transfer work).
-
 #include "irc/Core.hpp"
 
 #include "irc/Text.hpp"
@@ -15,8 +12,6 @@ void Core::cmdNotice(Client& client, const Message& msg)
 	relayMessage(client, msg, true);
 }
 
-// NOTICE must never trigger an automatic reply (RFC 2812 3.3.2), so with
-// isNotice every error is dropped instead of being sent back.
 void Core::relayMessage(Client& client, const Message& msg, bool isNotice)
 {
 	if (msg.params.empty())
@@ -46,8 +41,6 @@ void Core::relayMessage(Client& client, const Message& msg, bool isNotice)
 	}
 }
 
-// A channel message goes to every member except the sender, and only
-// members may send (the usual +n behaviour, always on here).
 void Core::deliverMessage(const Client& sender, const std::string& command,
 	const std::string& target, const std::string& text)
 {

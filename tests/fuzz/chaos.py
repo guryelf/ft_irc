@@ -29,11 +29,9 @@ CHANNELS = ["#a", "#A", "#b", "&c", "#", "x", "#a,#b", "#bad:x", "0"]
 COMMANDS = ["PASS", "NICK", "USER", "CAP", "PING", "PONG", "QUIT", "JOIN", "PART", "TOPIC", "NAMES",
             "WHO", "PRIVMSG", "NOTICE", "KICK", "INVITE", "MODE", "FOO", "privmsg", ""]
 
-
 def random_text(rng):
     size = rng.choice([0, 1, 5, 20, 80, 300, 600])
     return bytes(rng.choice([b for b in range(256) if b not in (10, 13)]) for _ in range(size))
-
 
 def random_line(rng):
     nick, channel = rng.choice(NICKS), rng.choice(CHANNELS)
@@ -67,7 +65,6 @@ def random_line(rng):
     tokens = " ".join(rng.choice(NICKS + CHANNELS) for _ in range(rng.randrange(5)))
     return (rng.choice(COMMANDS) + " " + tokens).encode()
 
-
 class Agent:
     def __init__(self, port, rng, registry):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=2)
@@ -100,16 +97,16 @@ class Agent:
         elif roll < 0.80:
             self.send(b"PRIVMSG #a :flood\r\n" * self.rng.choice([10, 50, 200]))
         elif roll < 0.90:
-            self.paused_until = now + self.rng.uniform(0.5, 6)	# stop reading for a while
+            self.paused_until = now + self.rng.uniform(0.5, 6)
         else:
-            return False	# disconnect
+            return False
         return True
 
     def drain(self):
         try:
             while self.sock.recv(65536):
                 pass
-            self.alive = False	# EOF: the server closed us
+            self.alive = False
         except BlockingIOError:
             pass
         except (ConnectionError, OSError):
@@ -120,7 +117,6 @@ class Agent:
         if self.rng.random() < 0.4:
             self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         self.sock.close()
-
 
 def main():
     if len(sys.argv) < 2:
@@ -220,7 +216,6 @@ def main():
             reasons[reason] = reasons.get(reason, 0) + 1
     print("  disconnect reasons: " + ", ".join("%s x%d" % kv for kv in sorted(reasons.items())))
     return 0 if all(results) else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

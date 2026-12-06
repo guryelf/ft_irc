@@ -7,8 +7,6 @@
 namespace
 {
 
-// ASCII checks written out by hand: <cctype> depends on the locale and is
-// undefined for negative char values.
 bool isLetter(char c)
 {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');

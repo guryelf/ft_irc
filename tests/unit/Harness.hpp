@@ -7,13 +7,11 @@
 
 #include "irc/Core.hpp"
 
-// Drives a Core the way the network shell does, with a fake clock and no sockets.
-// Typical use: send(), then flush(), then inspect what was sent or closed.
 struct Harness
 {
 	Core core;
 	std::time_t now;
-	std::vector<Effect> effects;	// filled by the last flush()
+	std::vector<Effect> effects;
 
 	Harness() : core("secret", 1000), now(1000)
 	{
@@ -24,8 +22,6 @@ struct Harness
 		core.onConnect(id, "127.0.0.1", now);
 	}
 
-	// Connects and fully registers id; the user name equals the nick.
-	// The welcome burst is flushed away.
 	void registerClient(ClientId id, const std::string& nick)
 	{
 		connect(id);
@@ -38,7 +34,6 @@ struct Harness
 		core.onData(id, bytes, now);
 	}
 
-	// Advances the clock, then runs one tick.
 	void tick(std::time_t seconds)
 	{
 		now += seconds;
@@ -50,7 +45,6 @@ struct Harness
 		core.takeEffects(effects);
 	}
 
-	// Lines sent to id by the last flush, without CRLF.
 	std::vector<std::string> sentTo(ClientId id) const
 	{
 		std::vector<std::string> lines;
@@ -63,7 +57,6 @@ struct Harness
 		return lines;
 	}
 
-	// Same lines joined by '\n': one string compares well in CHECK_EQ.
 	std::string joinedTo(ClientId id) const
 	{
 		const std::vector<std::string> lines = sentTo(id);
@@ -77,8 +70,6 @@ struct Harness
 		return joined;
 	}
 
-	// The command or numeric (second word) of each line sent to id:
-	// "001 002 003" reads better in a check than whole lines.
 	std::string codesTo(ClientId id) const
 	{
 		const std::vector<std::string> lines = sentTo(id);

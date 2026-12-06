@@ -1,5 +1,3 @@
-// Channel membership and information: JOIN, PART, TOPIC, NAMES, WHO.
-
 #include "irc/Core.hpp"
 
 #include "Limits.hpp"
@@ -9,8 +7,6 @@ void Core::cmdJoin(Client& client, const Message& msg)
 {
 	if (msg.params[0] == "0")
 	{
-		// "JOIN 0" leaves every channel (RFC 2812 3.2.1). Iterate over a
-		// copy: leaving edits client.channels.
 		const std::set<std::string> joined = client.channels;
 		for (std::set<std::string>::const_iterator key = joined.begin(); key != joined.end(); ++key)
 		{
@@ -21,8 +17,6 @@ void Core::cmdJoin(Client& client, const Message& msg)
 		}
 		return;
 	}
-	// "JOIN #a,#b key1,key2": keys match channels by position. Each channel
-	// succeeds or fails on its own.
 	const std::vector<std::string> names = splitComma(msg.params[0]);
 	const std::vector<std::string> keys = (msg.params.size() > 1) ? splitComma(msg.params[1]) : std::vector<std::string>();
 	for (std::vector<std::string>::size_type i = 0; i < names.size(); ++i)
@@ -38,8 +32,6 @@ void Core::cmdJoin(Client& client, const Message& msg)
 	}
 }
 
-// All checks run before anything changes, so a refused JOIN leaves no trace.
-// INVITE lifts +i only; +k and +l apply to invited clients too.
 void Core::joinChannel(Client& client, const std::string& name, const std::string& key)
 {
 	if (!isValidChannelName(name))
@@ -66,7 +58,7 @@ void Core::joinChannel(Client& client, const std::string& name, const std::strin
 		it = channels_.insert(std::make_pair(folded, Channel(name))).first;
 
 	Channel& channel = it->second;
-	channel.addMember(client.id, creating);	// the creator becomes operator
+	channel.addMember(client.id, creating);
 	client.channels.insert(folded);
 	broadcast(channel, ":" + client.mask() + " JOIN " + channel.name);
 	if (!channel.topic.empty())
@@ -89,7 +81,6 @@ void Core::cmdPart(Client& client, const Message& msg)
 			if (!reason.empty())
 				line += " :" + reason;
 			broadcast(channel, line);
-			// May delete the channel: do not use it after this.
 			leaveChannel(client, ircLower(names[i]));
 		}
 		catch (const IrcError& error)
@@ -114,7 +105,6 @@ void Core::cmdTopic(Client& client, const Message& msg)
 	}
 	if (channel.topicRestricted)
 		requireOperator(channel, client);
-	// An empty trailing parameter ("TOPIC #c :") clears the topic.
 	channel.topic = msg.params[1].substr(0, limits::TOPICLEN);
 	channel.topicSetter = client.nick;
 	channel.topicSetAt = now_;
@@ -139,8 +129,6 @@ void Core::cmdNames(Client& client, const Message& msg)
 	}
 }
 
-// Minimal WHO: a channel name lists its members, a nick lists that client.
-// Clients such as irssi send "WHO #channel" after every JOIN.
 void Core::cmdWho(Client& client, const Message& msg)
 {
 	const std::string mask = msg.params.empty() ? "*" : msg.params[0];
@@ -168,8 +156,6 @@ void Core::cmdWho(Client& client, const Message& msg)
 	reply(client, RPL_ENDOFWHO, asParam(mask), "End of WHO list");
 }
 
-// "<channel> <user> <host> <server> <nick> H[@] :0 <realname>": H means
-// here (not away), @ marks an operator, 0 is the hop count.
 void Core::sendWhoReply(const Client& client, const std::string& channelName, const Client& member, bool isOperator)
 {
 	reply(client, RPL_WHOREPLY,

@@ -5,8 +5,6 @@
 static const char* const WELCOME_CODES = "001 002 003 004 005 422";
 static const char* const BAD_PASSWORD_CLOSE = "ERROR :Closing Link: 127.0.0.1 (Bad password)";
 
-// ---------------------------------------------------------------- registration
-
 TEST(registrationSendsWelcomeBurst)
 {
 	Harness h;
@@ -41,8 +39,6 @@ TEST(registrationAcceptsPassInAnyPositionBeforeCompletion)
 
 TEST(registrationWithoutPasswordIsRefused)
 {
-	// The password is checked when NICK and USER are both in: a PASS after
-	// that is too late, and the client is told at once instead of hanging.
 	Harness h;
 	h.connect(1);
 	h.send(1, "NICK alice\r\nUSER alice 0 * :A\r\nPASS secret\r\n");
@@ -85,8 +81,6 @@ TEST(userNameIsSanitized)
 	CHECK_EQ(h.sentTo(2).at(0), ":ircserv 001 bob :Welcome to the Internet Relay Network bob!abcdefghij@127.0.0.1");
 }
 
-// ---------------------------------------------------------------- CAP
-
 TEST(capNegotiationHoldsRegistrationUntilEnd)
 {
 	Harness h;
@@ -111,8 +105,6 @@ TEST(capSubcommands)
 		":ircserv 410 * FOO :Invalid CAP command\n"
 		":ircserv 461 * CAP :Not enough parameters");
 }
-
-// ---------------------------------------------------------------- NICK
 
 TEST(nickErrors)
 {
@@ -155,7 +147,6 @@ TEST(nickChangeAfterRegistration)
 	h.flush();
 	CHECK_EQ(h.joinedTo(1), ":alice!alice@127.0.0.1 NICK :bob");
 
-	// The old nick is free again; the new one is taken.
 	h.registerClient(2, "alice");
 	CHECK_EQ(h.codesTo(2), WELCOME_CODES);
 	h.connect(3);
@@ -176,8 +167,6 @@ TEST(nickSameIsIgnoredButCaseChangeIsAllowed)
 	CHECK_EQ(h.joinedTo(1), ":alice!alice@127.0.0.1 NICK :Alice");
 }
 
-// ---------------------------------------------------------------- dispatcher
-
 TEST(registeredClientGetsUnknownCommandAndNeedMoreParams)
 {
 	Harness h;
@@ -188,8 +177,6 @@ TEST(registeredClientGetsUnknownCommandAndNeedMoreParams)
 		":ircserv 421 alice FOO :Unknown command\n"
 		":ircserv 461 alice USER :Not enough parameters");
 }
-
-// ---------------------------------------------------------------- PING / PONG / QUIT
 
 TEST(pingIsAnswered)
 {
@@ -229,8 +216,6 @@ TEST(nickIsFreedWhenClientLeaves)
 	h.registerClient(3, "alice");
 	CHECK_EQ(h.codesTo(3), WELCOME_CODES);
 }
-
-// ---------------------------------------------------------------- liveness
 
 TEST(registrationTimeout)
 {
@@ -275,7 +260,6 @@ TEST(pongKeepsClientAlive)
 	h.flush();
 	CHECK_EQ(h.joinedTo(1), "PING :ircserv");
 	CHECK(!h.closed(1));
-	// Idle again for PING_IDLE seconds since the PONG: a new PING.
 	h.tick(limits::PING_IDLE - limits::PING_TIMEOUT);
 	h.flush();
 	CHECK_EQ(h.joinedTo(1), "PING :ircserv");

@@ -1,19 +1,3 @@
-// Grammar-based random testing of the IRC core, without sockets.
-//
-// Many simulated clients send random but IRC-shaped traffic: valid and
-// broken registrations, every command with hostile parameters, random packet
-// splits, CR injection, oversized lines, random disconnects, clock jumps that
-// trigger timeouts, and server shutdowns. Every Effect the core produces is
-// checked:
-//   - a SEND is exactly one line: ends in CRLF, at most 512 bytes, no CR or
-//     LF inside, and parses as an IRC message from the server or a client
-//   - nothing is sent to, or closed for, a client after it was closed
-//   - a closed client never asks for input again
-//   - no exception escapes the core
-//
-// Usage: core_fuzz [iterations] [seed]
-// Build with sanitizers (make fuzz) so memory errors are caught as well.
-
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -28,7 +12,6 @@
 namespace
 {
 
-// xorshift32: small, fast, and reproducible from the seed.
 class Random
 {
 public:
@@ -156,7 +139,6 @@ private:
 		checkEffects();
 		if (random_.chance(60))
 		{
-			// Mostly valid registrations, so deeper commands get exercised.
 			std::string nick = "n" + std::string(1, static_cast<char>('0' + random_.below(8)));
 			std::string pass = random_.chance(90) ? "secret" : "wrong";
 			std::string text;
@@ -182,7 +164,7 @@ private:
 	{
 		action_ = "tick";
 		if (random_.chance(10))
-			now_ += 100 + random_.below(300);		// long silence: pings, timeouts
+			now_ += 100 + random_.below(300);
 		else
 			now_ += random_.below(3);
 		core_.onTick(now_);
@@ -200,11 +182,10 @@ private:
 			bytes += (ending < 70) ? "\r\n" : (ending < 90) ? "\n" : (ending < 95) ? "\r" : "";
 		}
 		if (random_.chance(3))
-			bytes += std::string(400 + random_.below(5000), 'Z');	// oversized, maybe unterminated
+			bytes += std::string(400 + random_.below(5000), 'Z');
 		feed(id, bytes);
 	}
 
-	// Splits the bytes at random points, like TCP segments arriving apart.
 	void feed(ClientId id, const std::string& bytes)
 	{
 		std::string::size_type pos = 0;
@@ -224,7 +205,6 @@ private:
 	{
 		if (random_.chance(25))
 		{
-			// Unstructured: random command and random tokens.
 			std::string line = random_.pick(commands_);
 			const unsigned params = random_.below(6);
 			for (unsigned i = 0; i < params; ++i)
@@ -289,8 +269,6 @@ private:
 		return token;
 	}
 
-	// Free text: any byte except LF, including NUL, CTCP \001, high bytes,
-	// and the occasional CR (which must split the line, never travel inside).
 	std::string randomText()
 	{
 		std::string text;
@@ -368,7 +346,7 @@ private:
 		if (dead_.empty())
 			return;
 		std::set<ClientId>::const_iterator it = dead_.end();
-		--it;	// the most recently closed id
+		--it;
 		if (core_.wantsInput(*it))
 			fail("a closed client still wants input");
 	}

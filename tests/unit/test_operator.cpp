@@ -1,8 +1,6 @@
 #include "Check.hpp"
 #include "Harness.hpp"
 
-// alice (1) created #room and is its operator; bob (2) is a member;
-// carol (3) is registered but outside the channel.
 struct Room : Harness
 {
 	Room()
@@ -15,8 +13,6 @@ struct Room : Harness
 		flush();
 	}
 };
-
-// ---------------------------------------------------------------- KICK
 
 TEST(kickRemovesMemberAndTellsEveryone)
 {
@@ -69,8 +65,6 @@ TEST(kickListHandlesEachTargetSeparately)
 
 TEST(kickingYourselfFromLastSeatStopsSafely)
 {
-	// alice kicks herself out of a channel where she is alone: the channel
-	// is deleted mid-command, and the remaining targets must not touch it.
 	Room h;
 	h.send(2, "PART #room\r\n");
 	h.flush();
@@ -81,8 +75,6 @@ TEST(kickingYourselfFromLastSeatStopsSafely)
 	h.flush();
 	CHECK(h.joinedTo(3).find("= #room :@carol") != std::string::npos);
 }
-
-// ---------------------------------------------------------------- INVITE
 
 TEST(inviteLetsTargetIntoInviteOnlyChannelOnce)
 {
@@ -104,7 +96,6 @@ TEST(inviteLetsTargetIntoInviteOnlyChannelOnce)
 	h.flush();
 	CHECK_EQ(h.codesTo(3), "JOIN 353 366");
 
-	// The invite was used up by the JOIN.
 	h.send(3, "PART #room\r\nJOIN #room\r\n");
 	h.flush();
 	CHECK_EQ(h.codesTo(3), "PART 473");
@@ -138,8 +129,6 @@ TEST(onlyOperatorsInvite)
 	CHECK_EQ(h.joinedTo(2), ":ircserv 482 bob #room :You're not channel operator");
 }
 
-// ---------------------------------------------------------------- MODE: queries
-
 TEST(modeQueryShowsKeyToMembersOnly)
 {
 	Room h;
@@ -163,8 +152,6 @@ TEST(modeBanListQueryIsEmpty)
 	h.flush();
 	CHECK_EQ(h.joinedTo(1), ":ircserv 368 alice #room :End of channel ban list");
 }
-
-// ---------------------------------------------------------------- MODE: changes
 
 TEST(modeChangesAreAnnouncedInOneLine)
 {
@@ -261,7 +248,6 @@ TEST(modeLimitCapsMembers)
 	CHECK_EQ(h.joinedTo(1), ":alice!alice@127.0.0.1 MODE #room +l 2");
 	CHECK_EQ(h.joinedTo(3), ":ircserv 471 carol #room :Cannot join channel (+l)");
 
-	// carol is not a member, so she does not see the -l itself.
 	h.send(1, "MODE #room -l\r\n");
 	h.send(3, "JOIN #room\r\n");
 	h.flush();
@@ -311,8 +297,6 @@ TEST(modeBadFlagDoesNotCancelOthers)
 		":ircserv 472 alice x :is unknown mode char to me\n"
 		":alice!alice@127.0.0.1 MODE #room +i");
 }
-
-// ---------------------------------------------------------------- user MODE
 
 TEST(userModeInvisible)
 {

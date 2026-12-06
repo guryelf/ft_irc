@@ -10,8 +10,6 @@ const char* g_currentTest = "";
 
 }
 
-// A function-local static is built on first use, so registrars in other
-// files never see it uninitialized.
 std::vector<std::pair<const char*, TestFunction> >& testRegistry()
 {
 	static std::vector<std::pair<const char*, TestFunction> > registry;

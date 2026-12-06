@@ -15,7 +15,6 @@ TEST(channelOperatorsStayMembers)
 	CHECK(!channel.isMember(1));
 	CHECK(!channel.isOperator(1));
 
-	// Only members can be operators.
 	channel.setOperator(3, true);
 	CHECK(!channel.isOperator(3));
 	channel.setOperator(2, true);

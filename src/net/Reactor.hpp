@@ -12,21 +12,12 @@
 #include "irc/Core.hpp"
 #include "irc/Effect.hpp"
 
-// The network shell: the only code that touches sockets.
-//
-// Each loop iteration makes the program's single poll() call over the
-// listening socket and every client. Bytes read go to the Core; the Effects
-// the Core returns become queued output (sent on POLLOUT) or closes.
-// Connections are only ever closed in reap(), at the end of an iteration.
 class Reactor
 {
 public:
-	// Opens the listening socket (IPv6 dual-stack, else IPv4). Throws on failure.
 	Reactor(Core& core, const std::string& port);
 	~Reactor();
 
-	// Serves clients until stop becomes non-zero, then sends ERROR to every
-	// client, flushes for at most SHUTDOWN_FLUSH_SECONDS, and returns.
 	void run(volatile std::sig_atomic_t& stop);
 
 private:
@@ -34,20 +25,19 @@ private:
 	{
 		int fd;
 		std::string host;
-		std::string sendq;			// bytes waiting for POLLOUT
-		bool coreKnows;				// false once the core asked to close it
-		bool closing;				// flush sendq, then close (core-initiated)
+		std::string sendq;
+		bool coreKnows;
+		bool closing;
 		std::time_t closeDeadline;
 		std::string closeReason;
-		bool dead;					// close without flushing (shell-initiated)
-		const char* deadReason;		// a literal: setting it never allocates
+		bool dead;
+		const char* deadReason;
 
 		Connection(int socketFd, const std::string& peerHost);
 	};
 
 	typedef std::map<ClientId, Connection> ConnectionMap;
 
-	// Not copyable: it owns file descriptors.
 	Reactor(const Reactor&);
 	Reactor& operator=(const Reactor&);
 
@@ -64,9 +54,9 @@ private:
 	Core& core_;
 	int listenFd_;
 	ClientId nextId_;
-	std::time_t acceptRetryAt_;		// after a failed accept(): listener left out of poll() until then
+	std::time_t acceptRetryAt_;
 	ConnectionMap connections_;
-	std::vector<Effect> effects_;	// reused buffer for Core::takeEffects
+	std::vector<Effect> effects_;
 };
 
 #endif

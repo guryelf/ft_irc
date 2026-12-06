@@ -35,11 +35,9 @@ PASSWORD = "pw"
 SCALE = float(os.environ.get("IRC_TEST_TIME_SCALE", "1"))
 results = []
 
-
 def check(name, ok, detail=""):
     results.append(ok)
     print(("  PASS " if ok else "  FAIL ") + name + ("" if ok else "\n         " + repr(detail)[:800]))
-
 
 def free_port():
     probe = socket.socket()
@@ -47,7 +45,6 @@ def free_port():
     port = probe.getsockname()[1]
     probe.close()
     return port
-
 
 class Proxy:
     """Forwards TCP connections to the server and records every line both ways."""
@@ -59,7 +56,7 @@ class Proxy:
         self.listener.bind(("127.0.0.1", 0))
         self.listener.listen(8)
         self.port = self.listener.getsockname()[1]
-        self.records = []	# (connection index, "C" or "S", line)
+        self.records = []
         self.lock = threading.Lock()
         self.connections = 0
         thread = threading.Thread(target=self._accept)
@@ -114,7 +111,6 @@ class Proxy:
                 break
         return [line for index, way, line in records if index == owner and way == direction]
 
-
 class Irssi:
     """One irssi process in a pseudo-terminal, with its own home directory."""
 
@@ -122,8 +118,6 @@ class Irssi:
         self.nick = nick
         self.home = home
         os.makedirs(os.path.join(home, "logs"))
-        # irssi queues commands (5 at once, then one per 2.2 s) as its own
-        # flood protection; the test turns that off so steps happen in order.
         with open(os.path.join(home, "config"), "w") as config:
             config.write(
                 'settings = {\n'
@@ -137,7 +131,6 @@ class Irssi:
                                         env=dict(os.environ, TERM="xterm"), start_new_session=True)
         os.close(slave)
         self.master = master
-        # irssi must always be able to write to its terminal: drain it.
         thread = threading.Thread(target=self._drain)
         thread.daemon = True
         thread.start()
@@ -168,10 +161,8 @@ class Irssi:
             self.process.wait()
             return None
 
-
 def has(lines, pattern):
     return any(re.search(pattern, line) for line in lines)
-
 
 def step(proxy, client, text, observer, pattern, name):
     """Types text into one irssi, then waits until observer receives a line
@@ -186,7 +177,6 @@ def step(proxy, client, text, observer, pattern, name):
         time.sleep(0.05)
     check(name, False, "typed %r; %s never received /%s/" % (text, observer, pattern))
     return False
-
 
 def main():
     if len(sys.argv) < 2:
@@ -234,8 +224,6 @@ def main():
             (alice, "/nick alice2", "bob", r"^:alice" + mask + "NICK :alice2$", "nick change"),
             (alice, "/me waves", "bob", r"PRIVMSG #42 :\x01ACTION waves\x01$", "/me as CTCP ACTION"),
             (bob, "/notice alice2 a notice", "alice", r"NOTICE alice2 :a notice$", "notice"),
-            # irssi answers /names and a bare /topic from its own cache, so
-            # /quote sends the raw commands to reach the server.
             (bob, "/quote NAMES #42", "bob", r" 353 bob = #42 :@bob alice2$| 353 bob = #42 :alice2 @bob$", "names"),
             (bob, "/quote TOPIC #42", "bob", r" 332 bob #42 :Weekly sync$", "topic query"),
             (alice, "/quit see you", "bob", r"^:alice2" + mask + "QUIT :Quit: see you$", "alice quits"),
@@ -260,9 +248,6 @@ def main():
     from_alice, from_bob = proxy.lines("alice", "C"), proxy.lines("bob", "C")
 
     def unexpected_errors(lines, deliberate):
-        # irssi sends "JOIN :" right after "CAP LS 302" to probe for CAP
-        # support; like real servers, ircserv answers it with 451 before
-        # registration. Errors the scenario causes on purpose are listed too.
         errors = []
         registered = False
         for line in lines:
@@ -304,7 +289,6 @@ def main():
     failed = results.count(False)
     print("\n%d checks, %d failed" % (len(results), failed))
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -2,15 +2,11 @@
 #include "Harness.hpp"
 #include "Limits.hpp"
 
-// These tests send commands that do not exist (COMMAND, FOO, A...), so an
-// unregistered client gets ERR_NOTREGISTERED: the reply proves a line
-// reached dispatch.
 static const char* const NOT_REGISTERED = ":ircserv 451 * :You have not registered";
 static const char* const TOO_LONG = ":ircserv 417 * :Input line was too long";
 
 TEST(framingReassemblesSplitCommand)
 {
-	// The subject's test: "com", "man", "d\n" sent separately with Ctrl+D.
 	Harness h;
 	h.connect(1);
 	h.send(1, "com");
@@ -60,8 +56,6 @@ TEST(framingRejectsLongLineThenRecovers)
 
 TEST(framingDropsUnterminatedLongLineOnce)
 {
-	// The overflow is detected before the newline arrives, so the buffer
-	// never grows past one line however long the client keeps sending.
 	Harness h;
 	h.connect(1);
 	h.send(1, std::string(300, 'A'));

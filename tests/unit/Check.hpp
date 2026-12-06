@@ -6,10 +6,6 @@
 #include <utility>
 #include <vector>
 
-// A minimal C++98 test framework.
-// TEST(name) { ... } registers a test; CHECK and CHECK_EQ record failures
-// without stopping the test, so one run reports every broken expectation.
-
 typedef void (*TestFunction)();
 
 struct TestRegistrar

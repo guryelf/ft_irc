@@ -6,9 +6,6 @@
 
 #include "irc/Numerics.hpp"
 
-// A protocol error that becomes one numeric reply to the client who caused it.
-// Command handlers throw it from their checks; Core::dispatch catches it and
-// sends ":server <code> <nick> <params> :<text>". It never leaves the core.
 class IrcError : public std::exception
 {
 public:
@@ -17,8 +14,8 @@ public:
 
 	virtual const char* what() const throw();
 	Numeric code() const;
-	const std::string& params() const;	// middle parameters, space-separated
-	const std::string& text() const;	// trailing human-readable text
+	const std::string& params() const;
+	const std::string& text() const;
 
 private:
 	Numeric code_;
