@@ -32,8 +32,12 @@ def scaled(seconds):
     return seconds * SCALE
 
 
+# Linux has /proc; elsewhere (macOS) ps and lsof give the same numbers.
 def proc_rss_kb(pid):
-    with open("/proc/%d/status" % pid) as status:
+    status_path = "/proc/%d/status" % pid
+    if not os.path.exists(status_path):
+        return int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)]).split()[0])
+    with open(status_path) as status:
         for line in status:
             if line.startswith("VmRSS:"):
                 return int(line.split()[1])
@@ -41,7 +45,12 @@ def proc_rss_kb(pid):
 
 
 def proc_fd_count(pid):
-    return len(os.listdir("/proc/%d/fd" % pid))
+    fd_dir = "/proc/%d/fd" % pid
+    if os.path.isdir(fd_dir):
+        return len(os.listdir(fd_dir))
+    listing = subprocess.run(["lsof", "-p", str(pid), "-F", "f"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+    return sum(1 for line in listing.splitlines() if line.startswith("f") and line[1:].isdigit())
 
 
 def check(name, ok, detail=""):
