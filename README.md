@@ -161,11 +161,8 @@ All limits and timeouts are constants in `src/Limits.hpp`.
 - Beej's Guide to Network Programming: https://beej.us/guide/bgnet/
 - `poll(2)` manual page: https://man7.org/linux/man-pages/man2/poll.2.html
 
-### AI usage
+## Contributors
 
-This project was built with Claude (Anthropic), used through Claude Code:
-
-- **Design:** I discussed architecture alternatives with Claude: a classic reactor, a sans-I/O core behind a reactor, an actor model, and a staged pipeline. We also discussed the choice of `poll()` and the error-handling model. I made the final choices.
-- **Implementation:** Claude wrote the code in `src/` and `tests/` in seven phases: skeleton, IRC core, network layer, registration, channels, operator commands, and hardening. I reviewed each phase before the next one started.
-- **Testing:** Claude wrote and ran the unit tests and the integration suite, including AddressSanitizer runs.
-- **Documentation:** Claude drafted this README.
+- [guryelf](https://github.com/guryelf) — Networking, core & tests
+- [ayse-nur-mert](https://github.com/ayse-nur-mert) — Channels & operator commands
+- [aliberkerenler](https://github.com/aliberkerenler) — Message parser & text helpers
